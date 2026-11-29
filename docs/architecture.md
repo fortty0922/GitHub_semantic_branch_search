@@ -9,7 +9,7 @@ This document describes the planned layout and data flow. Method details are in
 [pipeline.md](pipeline.md), the evaluation protocol in [evaluation.md](evaluation.md), and the
 existing crawler in [crawler.md](crawler.md).
 
-> Status: `crawler/` and `sbs/corpus/` are implemented; the later stages below are the target layout.
+> Status: `crawler/`, `sbs/corpus/` and `sbs/terms/` are implemented; the later stages below are the target layout.
 
 ## Data flow
 
@@ -68,8 +68,12 @@ sbs/
     frames.py             pandas views of each stage's tables
     checks.py             residual-markup scan, test-split check
   terms/
-    extract.py            multi-word term extraction (branching entropy + PMI)
+    training.py           (domain, sentences) stream over training repositories
+    ngrams.py             stop-word boundaries, level-wise n-gram counts, neighbour counts
+    extract.py            term extraction (branching entropy + PMI)
+    contexts.py           term occurrences, context words, top-k sets, mean Jaccard
     filter.py             polysemy candidates (per-domain min count, Jaccard, TF-IDF)
+    steps.py              terms step dispatch
   vectors/
     word2vec.py           static word vectors (baseline)
     contextual.py         Transformer vectors per occurrence; repository embeddings
@@ -116,7 +120,7 @@ Rules for the layout:
 | `corpus discover-topics` (general crawl db) | `repos`, `domains.toml`, `experiment.toml` | `topic_map.toml`, `topic_discovery` |
 | crawler (domain mode) | `domains.toml`, `topic_map.toml`, `experiment.toml` | `repos`, `repo_domains` |
 | `corpus` | `repos`, `experiment.toml`, `topic_map.toml`, `awesome_lists.toml` | `docs_clean`, `tokens`, `dedup`, `awesome_lists`, `labels`, test-set id file |
-| `terms` | `tokens`, `labels` (train only) | `terms` (counts per domain, Jaccard, TF-IDF, rank) |
+| `terms` | `tokens`, `labels` (train only), test-set id file | `terms` (extracted terms), `term_candidates` (counts per domain, Jaccard, TF-IDF, rank) |
 | `vectors` | `tokens`, `terms`, `labels` (train only) | word2vec model, occurrence vectors, repository embeddings, `repo_cluster`, probe scores |
 | `retrieval` | `docs_clean`, embeddings, `repo_cluster` | BM25 index, group-name cache |
 | `web` | `retrieval` | — |

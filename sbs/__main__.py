@@ -4,7 +4,21 @@ import logging
 from sbs.common import settings as settings_mod
 from sbs.common.store import Store
 from sbs.corpus import split
-from sbs.corpus.steps import ALL, CORPUS_STEPS, run_step
+from sbs.corpus import steps as corpus_steps
+from sbs.terms import steps as terms_steps
+
+
+def run_corpus(step: str, store: Store, settings: dict) -> None:
+    for s in corpus_steps.ALL if step == "all" else (step,):
+        try:
+            corpus_steps.run_step(s, store, settings)
+        except split.FrozenError as e:
+            logging.getLogger("sbs").info("split skipped: %s", e)
+
+
+def run_terms(step: str, store: Store, settings: dict) -> None:
+    for s in terms_steps.ALL if step == "all" else (step,):
+        terms_steps.run_step(s, store, settings)
 
 
 def main() -> None:
@@ -13,7 +27,9 @@ def main() -> None:
     parser.add_argument("--config", default="config")
     sub = parser.add_subparsers(dest="stage", required=True)
     corpus = sub.add_parser("corpus", help="data preparation")
-    corpus.add_argument("step", choices=CORPUS_STEPS)
+    corpus.add_argument("step", choices=corpus_steps.CORPUS_STEPS)
+    terms = sub.add_parser("terms", help="term extraction and polysemy candidates")
+    terms.add_argument("step", choices=terms_steps.TERMS_STEPS)
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -22,11 +38,7 @@ def main() -> None:
     settings = settings_mod.load(args.config)
     store = Store(args.db)
     try:
-        for step in ALL if args.step == "all" else (args.step,):
-            try:
-                run_step(step, store, settings)
-            except split.FrozenError as e:
-                logging.getLogger("sbs").info("split skipped: %s", e)
+        {"corpus": run_corpus, "terms": run_terms}[args.stage](args.step, store, settings)
     finally:
         store.close()
 

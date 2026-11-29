@@ -49,6 +49,21 @@ CREATE TABLE IF NOT EXISTS labels (
     label_source TEXT NOT NULL,
     confidence REAL
 );
+CREATE TABLE IF NOT EXISTS terms (
+    term TEXT PRIMARY KEY,
+    n INTEGER NOT NULL,
+    count INTEGER NOT NULL,
+    pmi REAL,
+    left_entropy REAL NOT NULL,
+    right_entropy REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS term_candidates (
+    term TEXT PRIMARY KEY,
+    domain_counts TEXT NOT NULL,
+    jaccard REAL NOT NULL,
+    tfidf REAL NOT NULL,
+    rank INTEGER NOT NULL
+);
 """
 
 BATCH = 1000
@@ -106,6 +121,9 @@ class Store:
 
     def kept_ids(self) -> list[int]:
         return [r[0] for r in self.db.execute("SELECT repo_id FROM dedup WHERE status = 'kept' ORDER BY repo_id")]
+
+    def terms(self) -> list[str]:
+        return [r[0] for r in self.db.execute("SELECT term FROM terms ORDER BY term")]
 
     def labelled(self, sources: tuple[str, ...] | None = None) -> dict[int, str]:
         sql = ("SELECT l.repo_id, l.domain FROM labels l JOIN dedup d ON d.repo_id = l.repo_id "

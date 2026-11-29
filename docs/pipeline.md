@@ -234,28 +234,59 @@ used for tuning; see [Test-set isolation](architecture.md#test-set-isolation).
 
 ## 2. Term processing
 
-### Extraction (`terms/extract.py`)
+### Running
 
-Candidates are word n-grams up to a maximum length. A candidate is a term when both hold:
+```
+python -m sbs [--db crawler.db] [--config config] terms <step>
+```
 
-- **Cohesion**: pointwise mutual information between its parts is above a threshold
-  (for n > 2, the minimum over all binary splits).
-- **Freedom**: the left and right branching entropies (entropy of the neighbouring word
-  distribution) are both above a threshold.
+Steps: `extract`, `filter`, and `all` (extract → filter). Both read only training repositories
+(`train_ids()`: labelled `kept` repositories outside the frozen test set, so `corpus split` must
+have run) with their `tokens` and domain label (`terms/training.py`). Parameters are under
+`[terms.*]` in `config/experiment.toml`. Every step rebuilds its table.
 
-Example: *machine learning pipeline*.
+### Extraction (`terms/extract.py`, `terms/ngrams.py`)
 
-### Polysemy candidates (`terms/filter.py`)
+Stop words (scikit-learn's English list) and pure numbers are boundaries: a candidate never
+contains one. Candidates are word n-grams of length 1 to `max_n` occurring at least `min_count`
+times, counted level-wise (an n-gram is counted only when its (n−1)-word prefix and suffix are
+frequent, which keeps memory bounded). A candidate is a term when both hold:
+
+- **Cohesion** (n ≥ 2 only): pointwise mutual information log p(g) / (p(x) p(y)) with
+  p = count / total tokens, the minimum over all binary splits x | y, is at least `min_pmi`.
+  Single words are terms without this test (the polysemous words of interest, e.g. *pipeline*,
+  are often single words).
+- **Freedom**: the left and right branching entropies (entropy of the neighbouring token
+  distribution, stop words included) are both at least `min_entropy`. Each sentence edge counts as
+  a distinct neighbour, so a term that often starts or ends a sentence is not penalised.
+
+Example: *machine learning pipeline*. Output: `terms(term, n, count, pmi, left_entropy,
+right_entropy)`; `pmi` is NULL for single words.
+
+### Polysemy candidates (`terms/filter.py`, `terms/contexts.py`)
+
+Every occurrence of every term is counted, overlapping ones included (*pipeline* inside *machine
+learning pipeline*).
 
 1. **Minimum count per domain**: a term is compared only across domains where it occurs at least
-   the configured number of times, so sparse domains are not mistaken for divergent ones.
-2. **Jaccard**: for each domain, the set of context words within a window around the term;
-   the mean pairwise Jaccard between domains below a threshold means the contexts diverge, and
-   the term is kept.
-3. **TF-IDF**: each domain is treated as one document; a low score means the term is spread over
-   many domains, and such terms rank first.
+   `min_domain_count` times, and only if there are at least `min_domains` such domains, so sparse
+   domains are not mistaken for divergent ones.
+2. **Jaccard**: context words are the non-stop-word tokens within `window` tokens on either side
+   of an occurrence, in the same sentence. Each domain's set is its `context_top_k` most frequent
+   context words (a fixed size, so a domain with many more occurrences does not lower the Jaccard
+   by itself). A mean pairwise Jaccard between domains below `max_jaccard` means the contexts
+   diverge, and the term is kept.
+3. **TF-IDF**: each domain is treated as one document of term counts. A term's relative
+   frequencies (count / all term occurrences in the domain) are normalised to sum to one across
+   domains, and its score is the largest share times its smoothed idf
+   ln((1 + domains) / (1 + domains containing it)) + 1. The score does not depend on how frequent
+   the term is overall; a low score means the term is spread over many domains, and such terms
+   rank first.
 
-All thresholds are tuned on training data only.
+Output: `term_candidates(term, domain_counts, jaccard, tfidf, rank)`, `domain_counts` being the
+compared domains as JSON, rank 1 the lowest score.
+
+All thresholds are config values computed on training data only; nothing here reads the test set.
 
 ## 3. Vectors and clustering
 

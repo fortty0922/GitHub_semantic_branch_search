@@ -10,6 +10,7 @@ def test_loads_example_config(example_config):
     assert all(e["seed_topics"] for e in s["domains"].values())
     for key in ("topics", "clean", "dedup", "labels", "split"):
         assert key in s["experiment"]["corpus"]
+    assert set(s["experiment"]["terms"]) == {"extract", "filter"}
 
 
 def test_missing_config_points_to_example(example_config):

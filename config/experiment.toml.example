@@ -45,6 +45,19 @@ test_fraction = 0.1
 sources = ["topic", "topic_ext", "awesome", "manual"]
 seed = 20261126
 
+[terms.extract]
+max_n = 4
+min_count = 20
+min_pmi = 3.0
+min_entropy = 1.5
+
+[terms.filter]
+min_domain_count = 30
+min_domains = 2
+window = 5
+context_top_k = 50
+max_jaccard = 0.2
+
 [paths]
 test_set = "data/test_set.json"
 manual_labels = "data/manual/labels.csv"

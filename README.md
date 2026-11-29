@@ -25,7 +25,7 @@ meaning, names each group, and suggests follow-up keywords. Design documents:
 | Crawler (star tiers, created windows, README fetching) | `crawler/` | Done |
 | Crawler domain mode | `crawler/` | Done |
 | Data preparation | `sbs/corpus/` | Done |
-| Term processing | `sbs/terms/` | Planned |
+| Term processing | `sbs/terms/` | Done |
 | Vectors and clustering | `sbs/vectors/` | Planned |
 | Retrieval | `sbs/retrieval/` | Planned |
 | Demo | `sbs/web/` | Planned |
