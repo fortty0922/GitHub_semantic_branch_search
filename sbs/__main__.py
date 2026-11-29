@@ -1,5 +1,6 @@
 import argparse
 import logging
+import sys
 
 from sbs.common import settings as settings_mod
 from sbs.common.store import Store
@@ -35,7 +36,10 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     for noisy in ("httpx", "httpcore"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
-    settings = settings_mod.load(args.config)
+    try:
+        settings = settings_mod.load(args.config)
+    except (settings_mod.MissingConfigError, settings_mod.IncompleteConfigError) as e:
+        sys.exit(str(e))
     store = Store(args.db)
     try:
         {"corpus": run_corpus, "terms": run_terms}[args.stage](args.step, store, settings)
