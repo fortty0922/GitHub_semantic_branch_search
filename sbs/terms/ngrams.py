@@ -34,7 +34,8 @@ def frequent(sentences: Sentences, max_n: int, min_count: int) -> tuple[dict[Gra
     """Counts of every n-gram (n <= max_n) inside a span reaching min_count, and the total token count.
 
     Level-wise: an n-gram is counted only when its (n-1)-prefix and suffix are frequent, so every
-    contiguous part of a returned n-gram is returned too.
+    contiguous part of a returned n-gram is returned too. N-grams repeating a token (table residue
+    such as "yes yes yes") are never counted.
     """
     found: dict[Gram, int] = {}
     total = 0
@@ -47,7 +48,7 @@ def frequent(sentences: Sentences, max_n: int, min_count: int) -> tuple[dict[Gra
             for a, b in spans(s):
                 for i in range(a, b - n + 1):
                     g = tuple(s[i:i + n])
-                    if n == 1 or (g[:-1] in prev and g[1:] in prev):
+                    if n == 1 or (g[:-1] in prev and g[1:] in prev and len(set(g)) == n):
                         counts[g] += 1
         prev = {g for g, c in counts.items() if c >= min_count}
         if not prev:

@@ -249,7 +249,7 @@ have run) with their `tokens` and domain label (`terms/training.py`). Parameters
 
 Stop words (scikit-learn's English list) and pure numbers are boundaries: a candidate never
 contains one. Candidates are word n-grams of length 1 to `max_n` occurring at least `min_count`
-times, counted level-wise (an n-gram is counted only when its (n−1)-word prefix and suffix are
+times, without a repeated token (table residue such as *yes yes yes*), counted level-wise (an n-gram is counted only when its (n−1)-word prefix and suffix are
 frequent, which keeps memory bounded). A candidate is a term when both hold:
 
 - **Cohesion** (n ≥ 2 only): pointwise mutual information log p(g) / (p(x) p(y)) with
@@ -271,20 +271,32 @@ learning pipeline*).
 1. **Minimum count per domain**: a term is compared only across domains where it occurs at least
    `min_domain_count` times, and only if there are at least `min_domains` such domains, so sparse
    domains are not mistaken for divergent ones.
-2. **Jaccard**: context words are the non-stop-word tokens within `window` tokens on either side
-   of an occurrence, in the same sentence. Each domain's set is its `context_top_k` most frequent
-   context words (a fixed size, so a domain with many more occurrences does not lower the Jaccard
-   by itself). A mean pairwise Jaccard between domains below `max_jaccard` means the contexts
-   diverge, and the term is kept.
-3. **TF-IDF**: each domain is treated as one document of term counts. A term's relative
-   frequencies (count / all term occurrences in the domain) are normalised to sum to one across
-   domains, and its score is the largest share times its smoothed idf
-   ln((1 + domains) / (1 + domains containing it)) + 1. The score does not depend on how frequent
-   the term is overall; a low score means the term is spread over many domains, and such terms
-   rank first.
+2. **Context sets**: context words are the non-stop-word tokens within `window` tokens on either
+   side of an occurrence, in the same sentence. The occurrences of each (term, domain) are split
+   into two halves by alternation, and each half's set is its `context_top_k` context words with
+   the highest count × idf, idf being log(total tokens / the word's count) over the training
+   corpus. Ranking by raw count filled the sets of frequent terms with words common everywhere
+   (*data*, *use*, *run*), so their sets overlapped in every domain and *pipeline* or *container*
+   never looked divergent.
+3. **Divergence**: within(d) is the Jaccard of domain d's two halves, between(a, b) the mean
+   Jaccard of the four cross-domain half pairs, so both compare sets built from the same number of
+   occurrences. A domain pair's similarity is between(a, b) / sqrt(within(a) · within(b)), capped at
+   one; divergence is one minus its mean over the domain pairs whose within values are both
+   positive (zero when there is none). Words whose contexts are scattered even inside one domain
+   (*tied*, *furthermore*) have between ≈ within and score near zero; an absolute Jaccard
+   threshold took exactly these as divergent. A term with divergence of at least `min_divergence`
+   is kept, and kept terms are ranked by divergence, highest first.
+4. **TF-IDF** (reported, not used for ranking): each domain is treated as one document of term
+   counts. A term's relative frequencies (count / all term occurrences in the domain) are
+   normalised to sum to one across domains, and its score is the largest share times its
+   smoothed idf ln((1 + domains) / (1 + domains containing it)) + 1; a low score means the term is
+   spread evenly over many domains. Ranking by it put evenly spread general words first and
+   terms centred on one domain (*kernel*, *cluster*) last, although a term mostly used in one
+   domain and differently in others is what is looked for.
 
-Output: `term_candidates(term, domain_counts, jaccard, tfidf, rank)`, `domain_counts` being the
-compared domains as JSON, rank 1 the lowest score.
+Output: `term_candidates(term, domain_counts, within_jaccard, between_jaccard, divergence, tfidf,
+rank)`, `domain_counts` being the compared domains as JSON and `within_jaccard` / `between_jaccard`
+the means over domains and domain pairs.
 
 All thresholds are config values computed on training data only; nothing here reads the test set.
 

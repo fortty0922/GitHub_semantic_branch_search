@@ -23,7 +23,7 @@ def comparable(occ: dict[str, Counter], cfg: dict) -> dict[str, dict[str, int]]:
 
 
 def tfidf_scores(occ: dict[str, Counter]) -> dict[str, float]:
-    """Each domain is one document of term counts. A term's relative frequencies across domains are
+    """Reported only, not used for ranking. Each domain is one document of term counts. A term's relative frequencies across domains are
     normalised to sum to one, so its score max(share) * idf does not grow with its overall frequency;
     a term spread evenly over many domains scores lowest."""
     terms = sorted(occ)
@@ -38,23 +38,27 @@ def tfidf_scores(occ: dict[str, Counter]) -> dict[str, float]:
 
 def candidates(docs: Docs, terms: list[str], cfg: dict) -> list[dict]:
     matcher = contexts.Matcher({tuple(t.split(" ")) for t in terms})
-    occ = contexts.occurrences(docs, matcher)
+    occ, idf = contexts.occurrences(docs, matcher)
     if not occ:
         return []
     compared = comparable(occ, cfg)
     ctx = contexts.context_words(docs, matcher, {t: set(ds) for t, ds in compared.items()}, cfg["window"])
     scores = tfidf_scores(occ)
+    k = cfg["context_top_k"]
     out = []
     for term, counts in compared.items():
-        sets = [contexts.top_k(ctx[term][d], cfg["context_top_k"]) for d in sorted(counts)]
-        jaccard = contexts.mean_jaccard(sets)
-        if jaccard < cfg["max_jaccard"]:
-            out.append({"term": term, "domain_counts": dict(sorted(counts.items())),
-                        "jaccard": jaccard, "tfidf": scores[term]})
-    out.sort(key=lambda e: (e["tfidf"], e["term"]))
+        halves = {d: tuple(contexts.top_k(h, k, idf) for h in ctx[term][d]) for d in counts}
+        div, within, between = contexts.divergence(halves)
+        if div >= cfg["min_divergence"]:
+            out.append({"term": term, "domain_counts": dict(sorted(counts.items())), "within_jaccard": within,
+                        "between_jaccard": between, "divergence": div, "tfidf": scores[term]})
+    out.sort(key=lambda e: (-e["divergence"], e["term"]))
     for rank, e in enumerate(out, 1):
         e["rank"] = rank
     return out
+
+
+COLUMNS = ("term", "domain_counts", "within_jaccard", "between_jaccard", "divergence", "tfidf", "rank")
 
 
 def run(store: Store, settings: dict) -> int:
@@ -62,7 +66,7 @@ def run(store: Store, settings: dict) -> int:
     found = candidates(training.train_docs(store, settings), store.terms(), cfg)
     store.reset("term_candidates")
     count = store.replace_all(
-        "term_candidates", ("term", "domain_counts", "jaccard", "tfidf", "rank"),
-        ((e["term"], json.dumps(e["domain_counts"]), e["jaccard"], e["tfidf"], e["rank"]) for e in found))
+        "term_candidates", COLUMNS,
+        (tuple(json.dumps(e[c]) if c == "domain_counts" else e[c] for c in COLUMNS) for e in found))
     log.info("terms filter: %d polysemy candidates, top %s", count, [e["term"] for e in found[:10]])
     return count

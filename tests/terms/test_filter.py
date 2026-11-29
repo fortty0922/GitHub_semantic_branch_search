@@ -6,16 +6,18 @@ from sbs.terms import extract
 from sbs.terms import filter as term_filter
 from sbs.terms import steps
 
-CFG = {"min_domain_count": 3, "min_domains": 2, "window": 2, "context_top_k": 5, "max_jaccard": 0.3}
+CFG = {"min_domain_count": 3, "min_domains": 2, "window": 2, "context_top_k": 5, "min_divergence": 0.5}
 ML = ["train", "model", "data", "features", "gradient"]
 OPS = ["deploy", "build", "jobs", "runner", "release"]
 
 
 def docs():
     out = []
-    for i in range(5):
-        out.append(("ml", [[ML[i], "pipeline", ML[(i + 1) % 5]], ["pip", "install", "package"]]))
-        out.append(("ops", [[OPS[i], "pipeline", OPS[(i + 1) % 5]], ["pip", "install", "package"]]))
+    for i in range(10):
+        out.append(("ml", [[ML[i % 5], "pipeline", ML[(i + 1) % 5]], ["pip", "install", "package"],
+                           [f"m{i}", "tied", f"n{i}"]]))
+        out.append(("ops", [[OPS[i % 5], "pipeline", OPS[(i + 1) % 5]], ["pip", "install", "package"],
+                            [f"o{i}", "tied", f"p{i}"]]))
     out.append(("ml", [["rare", "kernel"]] * 2))
     out.append(("ops", [["rare", "kernel"]] * 5))
     return out
@@ -27,9 +29,9 @@ def test_comparable_ignores_sparse_domains():
 
 
 def test_divergent_contexts_kept_shared_contexts_dropped():
-    found = term_filter.candidates(docs, ["pipeline", "install", "kernel"], CFG)
+    found = term_filter.candidates(docs, ["pipeline", "install", "kernel", "tied"], CFG)
     assert [e["term"] for e in found] == ["pipeline"]
-    assert found[0]["rank"] == 1 and found[0]["jaccard"] == 0.0
+    assert found[0]["rank"] == 1 and found[0]["divergence"] == 1.0 and found[0]["within_jaccard"] == 1.0
 
 
 def test_tfidf_low_for_spread_terms():
@@ -56,7 +58,7 @@ def test_steps_end_to_end(store, tmp_path):
     assert "secret" not in store.terms()
     assert "pipeline" in store.terms()
     term, counts = store.db.execute("SELECT term, domain_counts FROM term_candidates WHERE rank = 1").fetchone()
-    assert term == "pipeline" and json.loads(counts) == {"ml": 5, "ops": 5}
+    assert term == "pipeline" and json.loads(counts) == {"ml": 10, "ops": 10}
 
 
 def test_extract_keeps_unigrams_without_pmi():

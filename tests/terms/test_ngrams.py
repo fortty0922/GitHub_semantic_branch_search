@@ -21,3 +21,10 @@ def test_neighbours_mark_sentence_edges():
     left, right = ngrams.neighbours(lambda: sents, {("kernel",), ("kernel", "panic")}, max_n=2)
     assert left[("kernel", "panic")] == {"a": 1, ngrams.BOUNDARY: 1}
     assert right[("kernel", "panic")] == {ngrams.BOUNDARY: 1, "now": 1}
+
+
+def test_frequent_skips_repeated_tokens():
+    sents = [["yes", "yes", "yes", "docker", "docker", "compose"]] * 3
+    counts, _ = ngrams.frequent(lambda: sents, max_n=3, min_count=2)
+    assert ("yes", "yes") not in counts and ("docker", "docker", "compose") not in counts
+    assert ("docker", "compose") in counts
