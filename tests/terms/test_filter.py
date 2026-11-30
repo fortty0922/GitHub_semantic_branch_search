@@ -6,7 +6,7 @@ from sbs.terms import extract
 from sbs.terms import filter as term_filter
 from sbs.terms import steps
 
-CFG = {"min_domain_count": 3, "min_domains": 2, "window": 2, "context_top_k": 5, "min_within": 0.5,
+CFG = {"min_domain_count": 3, "min_domain_repos": 3, "min_domains": 2, "window": 2, "context_top_k": 5, "min_within": 0.5,
        "min_divergence": 0.5}
 ML = ["train", "model", "data", "features", "gradient"]
 OPS = ["deploy", "build", "jobs", "runner", "release"]
@@ -26,8 +26,11 @@ def docs():
 
 
 def test_comparable_ignores_sparse_domains():
-    occ = {"kernel": Counter({"ml": 2, "ops": 5}), "pipeline": Counter({"ml": 5, "ops": 5})}
-    assert term_filter.comparable(occ, CFG) == {"pipeline": {"ml": 5, "ops": 5}}
+    occ = {"kernel": Counter({"ml": 2, "ops": 5}), "pipeline": Counter({"ml": 5, "ops": 5}),
+           "gong": Counter({"ml": 50, "ops": 50})}
+    repos = {"kernel": Counter({"ml": 2, "ops": 5}), "pipeline": Counter({"ml": 5, "ops": 4}),
+             "gong": Counter({"ml": 1, "ops": 2})}
+    assert term_filter.comparable(occ, repos, CFG) == {"pipeline": {"ml": 5, "ops": 5}}
 
 
 def test_divergent_contexts_kept_shared_contexts_dropped():
@@ -74,3 +77,14 @@ def test_extract_keeps_unigrams_without_pmi():
     found = extract.extract(lambda: [s for _, d in docs() for s in d], {"max_n": 2, "min_count": 3,
                                                                         "min_pmi": 0.0, "min_entropy": 0.0})
     assert found[("pipeline",)]["pmi"] is None
+
+
+def test_term_repeated_in_few_repositories_is_dropped():
+    one_repo = lambda: docs() + [("ml", [["x", "gong", "y"]] * 20), ("ops", [["z", "gong", "w"]] * 20)]
+    assert "gong" not in [e["term"] for e in term_filter.candidates(one_repo, ["pipeline", "gong"], CFG)]
+
+
+def test_divergence_ties_broken_by_support():
+    extra = lambda: docs() + [("ml", [[ML[i % 5], "conduit", ML[(i + 1) % 5]]]) for i in range(4)] +         [("ops", [[OPS[i % 5], "conduit", OPS[(i + 1) % 5]]]) for i in range(4)]
+    found = term_filter.candidates(extra, ["pipeline", "conduit"], CFG)
+    assert [(e["term"], e["support"]) for e in found] == [("pipeline", 20), ("conduit", 8)]

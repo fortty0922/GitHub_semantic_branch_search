@@ -24,18 +24,25 @@ class Matcher:
                     yield i, i + n
 
 
-def occurrences(docs: Docs, matcher: Matcher) -> tuple[dict[str, Counter], dict[str, float]]:
-    """Occurrence count of each term per domain, and the idf log(N / count) of every word."""
+def occurrences(docs: Docs, matcher: Matcher) -> tuple[dict[str, Counter], dict[str, Counter], dict[str, float]]:
+    """Occurrence and repository counts of each term per domain (each document is one repository),
+    and the idf log(N / count) of every word."""
     occ: dict[str, Counter] = defaultdict(Counter)
+    repos: dict[str, Counter] = defaultdict(Counter)
     words: Counter = Counter()
     total = 0
     for domain, sentences in docs():
+        found = set()
         for s in sentences:
             total += len(s)
             words.update(w for w in s if is_word(w))
             for a, b in matcher.find(s):
-                occ[" ".join(s[a:b])][domain] += 1
-    return occ, {w: math.log(total / c) for w, c in words.items()}
+                term = " ".join(s[a:b])
+                occ[term][domain] += 1
+                found.add(term)
+        for term in found:
+            repos[term][domain] += 1
+    return occ, repos, {w: math.log(total / c) for w, c in words.items()}
 
 
 def context_words(docs: Docs, matcher: Matcher, wanted: dict[str, set[str]],

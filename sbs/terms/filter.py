@@ -11,12 +11,13 @@ from sbs.terms.training import Docs
 log = logging.getLogger("sbs")
 
 
-def comparable(occ: dict[str, Counter], cfg: dict) -> dict[str, dict[str, int]]:
-    """Per term, the domains where it occurs at least `min_domain_count` times, for terms with at
-    least `min_domains` such domains."""
+def comparable(occ: dict[str, Counter], repos: dict[str, Counter], cfg: dict) -> dict[str, dict[str, int]]:
+    """Per term, the domains where it occurs at least `min_domain_count` times in at least
+    `min_domain_repos` repositories, for terms with at least `min_domains` such domains."""
     out = {}
     for term, counts in occ.items():
-        kept = {d: c for d, c in counts.items() if c >= cfg["min_domain_count"]}
+        kept = {d: c for d, c in counts.items()
+                if c >= cfg["min_domain_count"] and repos[term][d] >= cfg["min_domain_repos"]}
         if len(kept) >= cfg["min_domains"]:
             out[term] = kept
     return out
@@ -39,10 +40,10 @@ def tfidf_scores(occ: dict[str, Counter]) -> dict[str, float]:
 
 def candidates(docs: Docs, terms: list[str], cfg: dict) -> list[dict]:
     matcher = contexts.Matcher({tuple(t.split(" ")) for t in terms})
-    occ, idf = contexts.occurrences(docs, matcher)
+    occ, repos, idf = contexts.occurrences(docs, matcher)
     if not occ:
         return []
-    compared = comparable(occ, cfg)
+    compared = comparable(occ, repos, cfg)
     ctx = contexts.context_words(docs, matcher, {t: set(ds) for t, ds in compared.items()}, cfg["window"])
     scores = tfidf_scores(occ)
     k = cfg["context_top_k"]
@@ -54,16 +55,20 @@ def candidates(docs: Docs, terms: list[str], cfg: dict) -> list[dict]:
             continue
         div, within, between = contexts.divergence(stable)
         if div >= cfg["min_divergence"]:
+            domain_repos = {d: repos[term][d] for d in sorted(stable)}
             out.append({"term": term, "domain_counts": {d: counts[d] for d in sorted(stable)},
+                        "domain_repos": domain_repos, "support": sum(domain_repos.values()),
                         "within_jaccard": within, "between_jaccard": between, "divergence": div,
                         "tfidf": scores[term]})
-    out.sort(key=lambda e: (-e["divergence"], e["term"]))
+    out.sort(key=lambda e: (-e["divergence"], -e["support"], e["term"]))
     for rank, e in enumerate(out, 1):
         e["rank"] = rank
     return out
 
 
-COLUMNS = ("term", "domain_counts", "within_jaccard", "between_jaccard", "divergence", "tfidf", "rank")
+COLUMNS = ("term", "domain_counts", "domain_repos", "support", "within_jaccard", "between_jaccard",
+           "divergence", "tfidf", "rank")
+JSON_COLUMNS = {"domain_counts", "domain_repos"}
 
 
 def run(store: Store, settings: dict) -> int:
@@ -72,6 +77,6 @@ def run(store: Store, settings: dict) -> int:
     store.reset("term_candidates")
     count = store.replace_all(
         "term_candidates", COLUMNS,
-        (tuple(json.dumps(e[c]) if c == "domain_counts" else e[c] for c in COLUMNS) for e in found))
+        (tuple(json.dumps(e[c]) if c in JSON_COLUMNS else e[c] for c in COLUMNS) for e in found))
     log.info("terms filter: %d polysemy candidates, top %s", count, [e["term"] for e in found[:10]])
     return count

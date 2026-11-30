@@ -60,6 +60,8 @@ CREATE TABLE IF NOT EXISTS terms (
 CREATE TABLE IF NOT EXISTS term_candidates (
     term TEXT PRIMARY KEY,
     domain_counts TEXT NOT NULL,
+    domain_repos TEXT NOT NULL,
+    support INTEGER NOT NULL,
     within_jaccard REAL NOT NULL,
     between_jaccard REAL NOT NULL,
     divergence REAL NOT NULL,

@@ -269,8 +269,11 @@ Every occurrence of every term is counted, overlapping ones included (*pipeline*
 learning pipeline*).
 
 1. **Minimum count per domain**: a term is compared only across domains where it occurs at least
-   `min_domain_count` times, and only if there are at least `min_domains` such domains, so sparse
-   domains are not mistaken for divergent ones.
+   `min_domain_count` times in at least `min_domain_repos` distinct repositories, and only if
+   there are at least `min_domains` such domains, so sparse domains are not mistaken for
+   divergent ones. The repository count matters because a name, a template phrase or a spam word
+   repeated in a few repositories reaches any occurrence count; such terms filled the top of the
+   ranking with divergence 1.0.
 2. **Context sets**: context words are the non-stop-word tokens within `window` tokens on either
    side of an occurrence, in the same sentence. The occurrences of each (term, domain) are split
    into two halves by alternation, and each half's set is its `context_top_k` context words with
@@ -288,7 +291,8 @@ learning pipeline*).
    is between(a, b) / sqrt(within(a) · within(b)), capped at one, and divergence is one minus its
    mean over the stable domain pairs. Normalising by within keeps a domain with many more
    occurrences from lowering the similarity by itself. A term with divergence of at least
-   `min_divergence` is kept, and kept terms are ranked by divergence, highest first.
+   `min_divergence` is kept, and kept terms are ranked by divergence, highest first, ties by
+   support (repositories over the compared domains), largest first.
 5. **TF-IDF** (reported, not used for ranking): each domain is treated as one document of term
    counts. A term's relative frequencies (count / all term occurrences in the domain) are
    normalised to sum to one across domains, and its score is the largest share times its
@@ -297,9 +301,10 @@ learning pipeline*).
    terms centred on one domain (*kernel*, *cluster*) last, although a term mostly used in one
    domain and differently in others is what is looked for.
 
-Output: `term_candidates(term, domain_counts, within_jaccard, between_jaccard, divergence, tfidf,
-rank)`, `domain_counts` being the compared (stable) domains as JSON and `within_jaccard` / `between_jaccard`
-the means over domains and domain pairs.
+Output: `term_candidates(term, domain_counts, domain_repos, support, within_jaccard,
+between_jaccard, divergence, tfidf, rank)`; `domain_counts` and `domain_repos` are the occurrence
+and repository counts of the compared (stable) domains as JSON, `within_jaccard` /
+`between_jaccard` the means over domains and domain pairs.
 
 All thresholds are config values computed on training data only; nothing here reads the test set.
 

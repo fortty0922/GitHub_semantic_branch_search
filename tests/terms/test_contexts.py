@@ -17,8 +17,9 @@ def test_context_words_window_halves_and_wanted_pairs():
     ctx = contexts.context_words(docs, m, {"pipeline": {"ml"}}, window=2)
     assert ctx["pipeline"]["ml"] == (Counter({"train": 1, "data": 1}), Counter({"fit": 1, "model": 1}))
     assert "ops" not in ctx["pipeline"]
-    occ, idf = contexts.occurrences(docs, m)
+    occ, repos, idf = contexts.occurrences(docs, m)
     assert occ["pipeline"] == Counter({"ml": 2, "ops": 1})
+    assert repos["pipeline"] == Counter({"ml": 1, "ops": 1})
     assert idf["pipeline"] < idf["jobs"]
 
 
