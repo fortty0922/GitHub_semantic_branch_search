@@ -50,6 +50,10 @@ max_n = 4
 min_count = 20
 min_pmi = 3.0
 min_entropy = 1.5
+min_length = 3
+keep_short = ["ai", "ml", "ui", "ux", "os", "db", "io", "ci", "cd", "2d", "3d", "vm", "ip", "qa", "r"]
+max_titlecase = 0.9
+exclude = ["endif", "ifdef", "ifndef", "div", "span", "www", "href", "nbsp", "src", "img", "br"]
 
 [terms.filter]
 min_domain_count = 30

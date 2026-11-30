@@ -64,7 +64,8 @@ def test_steps_end_to_end(store, tmp_path):
     path = tmp_path / "test_set.json"
     split.freeze(path, [99], seed=0)
     settings = {"experiment": {"paths": {"test_set": str(path)}, "terms": {
-        "extract": {"max_n": 2, "min_count": 3, "min_pmi": 0.0, "min_entropy": 0.0}, "filter": CFG}}}
+        "extract": {"max_n": 2, "min_count": 3, "min_pmi": 0.0, "min_entropy": 0.0, "min_length": 1,
+                    "keep_short": [], "max_titlecase": 0.9, "exclude": []}, "filter": CFG}}}
     for step in steps.ALL:
         steps.run_step(step, store, settings)
     assert "secret" not in store.terms()

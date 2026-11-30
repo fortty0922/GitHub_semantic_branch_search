@@ -71,7 +71,8 @@ sbs/
     training.py           (domain, sentences) stream over training repositories
     ngrams.py             stop-word boundaries, level-wise n-gram counts, neighbour counts
     extract.py            term extraction (branching entropy + PMI)
-    contexts.py           term occurrences, idf-weighted context sets, divergence
+    exclusion.py          junk, short-word and personal-name exclusion
+    contexts.py           term occurrences, domain-relative context sets, divergence
     filter.py             polysemy candidates (per-domain min count, context divergence)
     steps.py              terms step dispatch
   vectors/
@@ -120,7 +121,7 @@ Rules for the layout:
 | `corpus discover-topics` (general crawl db) | `repos`, `domains.toml`, `experiment.toml` | `topic_map.toml`, `topic_discovery` |
 | crawler (domain mode) | `domains.toml`, `topic_map.toml`, `experiment.toml` | `repos`, `repo_domains` |
 | `corpus` | `repos`, `experiment.toml`, `topic_map.toml`, `awesome_lists.toml` | `docs_clean`, `tokens`, `dedup`, `awesome_lists`, `labels`, test-set id file |
-| `terms` | `tokens`, `labels` (train only), test-set id file | `terms` (extracted terms), `term_candidates` (counts per domain, context divergence, TF-IDF, rank) |
+| `terms` | `tokens`, `docs_clean`, `labels` (train only), test-set id file | `terms` (extracted terms), `term_candidates` (counts per domain, context divergence, TF-IDF, rank) |
 | `vectors` | `tokens`, `terms`, `labels` (train only) | word2vec model, occurrence vectors, repository embeddings, `repo_cluster`, probe scores |
 | `retrieval` | `docs_clean`, embeddings, `repo_cluster` | BM25 index, group-name cache |
 | `web` | `retrieval` | — |

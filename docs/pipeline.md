@@ -242,7 +242,8 @@ python -m sbs [--db crawler.db] [--config config] terms <step>
 
 Steps: `extract`, `filter`, and `all` (extract → filter). Both read only training repositories
 (`train_ids()`: labelled `kept` repositories outside the frozen test set, so `corpus split` must
-have run) with their `tokens` and domain label (`terms/training.py`). Parameters are under
+have run) with their `tokens` and domain label (`terms/training.py`); `extract` also reads their
+`docs_clean` text for the name check. Parameters are under
 `[terms.*]` in `config/experiment.toml`. Every step rebuilds its table.
 
 ### Extraction (`terms/extract.py`, `terms/ngrams.py`)
@@ -259,6 +260,19 @@ frequent, which keeps memory bounded). A candidate is a term when both hold:
 - **Freedom**: the left and right branching entropies (entropy of the neighbouring token
   distribution, stop words included) are both at least `min_entropy`. Each sentence edge counts as
   a distinct neighbour, so a term that often starts or ends a sentence is not penalised.
+
+Then candidates that are not terms are excluded (`terms/exclusion.py`):
+
+- any token in `exclude` (markup residue such as *endif*, *div*, *www*) or containing an
+  underscore (emoji codes such as *heavy_check_mark*, identifiers);
+- single words shorter than `min_length` characters unless listed in `keep_short` (*ai*, *os*,
+  *3d*), which are mostly stray abbreviations (*af*, *rr*);
+- personal names: single words whose mid-sentence occurrences (not after `. ! ? : ; # * - | >`
+  or at a line start) in the cleaned, not lower-cased README text are written in title case at
+  least `max_titlecase` of the time, judged once at least `min_count` such occurrences are seen.
+  Names were at ≥ 0.92 (*robert* 0.99, *lee* 0.94) in a sample, product names and technical words
+  lower (*python* 0.83, *docker* 0.66, *transformer* 0.73, *kernel* 0.10). Without this, names
+  that occur in two domains (different people) sat at the top of the polysemy ranking.
 
 Example: *machine learning pipeline*. Output: `terms(term, n, count, pmi, left_entropy,
 right_entropy)`; `pmi` is NULL for single words.
@@ -277,10 +291,12 @@ learning pipeline*).
 2. **Context sets**: context words are the non-stop-word tokens within `window` tokens on either
    side of an occurrence, in the same sentence. The occurrences of each (term, domain) are split
    into two halves by alternation, and each half's set is its `context_top_k` context words with
-   the highest count × idf, idf being log(total tokens / the word's count) over the training
-   corpus. Ranking by raw count filled the sets of frequent terms with words common everywhere
-   (*data*, *use*, *run*), so their sets overlapped in every domain and *pipeline* or *container*
-   never looked divergent.
+   the highest count × log(p(w | the half's contexts) / p(w | domain)), p(w | domain) being the
+   word's share of all words in that domain's training repositories; words with a lift of at most
+   one are left out. Each domain is its own background: weighting by a corpus-wide idf promoted
+   every domain's own vocabulary, so the sets of any frequent word (*using*, *support*) differed
+   by domain and monosemous words looked as divergent as *pipeline*. Ranking by raw count before
+   that filled the sets with words common everywhere (*data*, *use*, *run*).
 3. **Stable domains**: within(d) is the Jaccard of domain d's two halves. A domain with within
    below `min_within` is dropped from the term's comparison, since its context sets are noise even
    inside the domain, and a term left with fewer than `min_domains` domains is not a candidate.

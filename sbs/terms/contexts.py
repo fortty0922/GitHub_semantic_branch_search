@@ -24,25 +24,39 @@ class Matcher:
                     yield i, i + n
 
 
-def occurrences(docs: Docs, matcher: Matcher) -> tuple[dict[str, Counter], dict[str, Counter], dict[str, float]]:
+class Background:
+    """Word counts of each domain, the reference against which context words are weighted."""
+
+    def __init__(self):
+        self.words: dict[str, Counter] = defaultdict(Counter)
+        self.totals: Counter = Counter()
+
+    def add(self, domain: str, sentence: list[str]) -> None:
+        words = [w for w in sentence if is_word(w)]
+        self.words[domain].update(words)
+        self.totals[domain] += len(words)
+
+    def share(self, domain: str, word: str) -> float:
+        return self.words[domain][word] / self.totals[domain]
+
+
+def occurrences(docs: Docs, matcher: Matcher) -> tuple[dict[str, Counter], dict[str, Counter], Background]:
     """Occurrence and repository counts of each term per domain (each document is one repository),
-    and the idf log(N / count) of every word."""
+    and the per-domain word background."""
     occ: dict[str, Counter] = defaultdict(Counter)
     repos: dict[str, Counter] = defaultdict(Counter)
-    words: Counter = Counter()
-    total = 0
+    background = Background()
     for domain, sentences in docs():
         found = set()
         for s in sentences:
-            total += len(s)
-            words.update(w for w in s if is_word(w))
+            background.add(domain, s)
             for a, b in matcher.find(s):
                 term = " ".join(s[a:b])
                 occ[term][domain] += 1
                 found.add(term)
         for term in found:
             repos[term][domain] += 1
-    return occ, repos, {w: math.log(total / c) for w, c in words.items()}
+    return occ, repos, background
 
 
 def context_words(docs: Docs, matcher: Matcher, wanted: dict[str, set[str]],
@@ -65,9 +79,17 @@ def context_words(docs: Docs, matcher: Matcher, wanted: dict[str, set[str]],
     return ctx
 
 
-def top_k(counts: Counter, k: int, idf: dict[str, float]) -> set[str]:
-    """The k context words with the highest count x idf, so words common everywhere drop out."""
-    return {w for w, _ in sorted(counts.items(), key=lambda wc: (-wc[1] * idf.get(wc[0], 0.0), wc[0]))[:k]}
+def top_k(counts: Counter, k: int, background: Background, domain: str) -> set[str]:
+    """The k context words with the highest count x log(p(w | contexts) / p(w | domain)); only
+    words more frequent near the term than in the domain as a whole count, so a domain's general
+    vocabulary does not fill every term's set."""
+    n = sum(counts.values())
+    scored = []
+    for w, c in counts.items():
+        lift = math.log(c / n / background.share(domain, w))
+        if lift > 0:
+            scored.append((-c * lift, w))
+    return {w for _, w in sorted(scored)[:k]}
 
 
 def jaccard(a: set[str], b: set[str]) -> float:

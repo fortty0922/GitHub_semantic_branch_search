@@ -17,15 +17,18 @@ def test_context_words_window_halves_and_wanted_pairs():
     ctx = contexts.context_words(docs, m, {"pipeline": {"ml"}}, window=2)
     assert ctx["pipeline"]["ml"] == (Counter({"train": 1, "data": 1}), Counter({"fit": 1, "model": 1}))
     assert "ops" not in ctx["pipeline"]
-    occ, repos, idf = contexts.occurrences(docs, m)
+    occ, repos, background = contexts.occurrences(docs, m)
     assert occ["pipeline"] == Counter({"ml": 2, "ops": 1})
     assert repos["pipeline"] == Counter({"ml": 1, "ops": 1})
-    assert idf["pipeline"] < idf["jobs"]
+    assert background.totals == Counter({"ml": 6, "ops": 3})
+    assert background.share("ml", "pipeline") == 2 / 6
 
 
-def test_top_k_prefers_specific_words():
-    idf = {"data": 0.1, "gradient": 3.0, "epoch": 3.0}
-    assert contexts.top_k(Counter({"data": 10, "gradient": 2, "epoch": 1}), 2, idf) == {"gradient", "epoch"}
+def test_top_k_keeps_words_specific_to_the_term_within_the_domain():
+    background = contexts.Background()
+    background.add("ml", ["data"] * 60 + ["gradient", "epoch"] * 2 + ["model"] * 40)
+    near_term = Counter({"data": 5, "gradient": 2, "epoch": 2, "model": 1})
+    assert contexts.top_k(near_term, 3, background, "ml") == {"gradient", "epoch"}
 
 
 def test_divergence_normalised_by_within_domain_agreement():

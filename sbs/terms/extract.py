@@ -3,7 +3,7 @@ import math
 from collections import Counter
 
 from sbs.common.store import Store
-from sbs.terms import ngrams, training
+from sbs.terms import exclusion, ngrams, training
 from sbs.terms.ngrams import BOUNDARY, Gram
 
 log = logging.getLogger("sbs")
@@ -38,9 +38,18 @@ def extract(sentences: ngrams.Sentences, cfg: dict) -> dict[Gram, dict]:
     return out
 
 
+def drop_excluded(found: dict[Gram, dict], texts, cfg: dict) -> dict[Gram, dict]:
+    words = {g[0] for g in found if len(g) == 1}
+    shares, seen = exclusion.titlecase_shares(texts, words)
+    return {g: e for g, e in found.items() if not exclusion.is_excluded(g, cfg, shares, seen)}
+
+
 def run(store: Store, settings: dict) -> int:
     cfg = settings["experiment"]["terms"]["extract"]
     found = extract(training.sentences(training.train_docs(store, settings)), cfg)
+    kept = drop_excluded(found, training.train_texts(store, settings), cfg)
+    log.info("terms extract: %d of %d candidates excluded (junk, short, names)", len(found) - len(kept), len(found))
+    found = kept
     store.reset("terms")
     count = store.replace_all(
         "terms", ("term", "n", "count", "pmi", "left_entropy", "right_entropy"),

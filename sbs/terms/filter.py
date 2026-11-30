@@ -40,7 +40,7 @@ def tfidf_scores(occ: dict[str, Counter]) -> dict[str, float]:
 
 def candidates(docs: Docs, terms: list[str], cfg: dict) -> list[dict]:
     matcher = contexts.Matcher({tuple(t.split(" ")) for t in terms})
-    occ, repos, idf = contexts.occurrences(docs, matcher)
+    occ, repos, background = contexts.occurrences(docs, matcher)
     if not occ:
         return []
     compared = comparable(occ, repos, cfg)
@@ -49,7 +49,7 @@ def candidates(docs: Docs, terms: list[str], cfg: dict) -> list[dict]:
     k = cfg["context_top_k"]
     out = []
     for term, counts in compared.items():
-        halves = {d: tuple(contexts.top_k(h, k, idf) for h in ctx[term][d]) for d in counts}
+        halves = {d: tuple(contexts.top_k(h, k, background, d) for h in ctx[term][d]) for d in counts}
         stable = {d: h for d, h in halves.items() if contexts.jaccard(*h) >= cfg["min_within"]}
         if len(stable) < cfg["min_domains"]:
             continue
