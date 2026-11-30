@@ -30,6 +30,20 @@ else
 fi
 
 "$venv_py" -m pip install --upgrade pip
+
+# With an NVIDIA GPU, install a CUDA build of torch first (PyPI has only CPU torch for Windows);
+# TORCH_CUDA overrides the build (e.g. cu128) and TORCH_CUDA=cpu keeps the PyPI one.
+if [ -z "${TORCH_CUDA:-}" ] && command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi >/dev/null 2>&1; then
+    TORCH_CUDA=cu130
+fi
+if [ -n "${TORCH_CUDA:-}" ] && [ "$TORCH_CUDA" != cpu ] \
+    && ! "$venv_py" -c "import sys, torch; sys.exit(torch.version.cuda is None)" >/dev/null 2>&1; then
+    index="https://download.pytorch.org/whl/$TORCH_CUDA"
+    echo "Installing CUDA torch from $index"
+    "$venv_py" -m pip uninstall -y torch
+    "$venv_py" -m pip install torch --index-url "$index"
+fi
+
 "$venv_py" -m pip install -r requirements.txt
 
 if [ ! -f .env ]; then

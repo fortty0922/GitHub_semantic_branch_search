@@ -339,8 +339,10 @@ order). Parameters are under `[vectors.*]` in `config/experiment.toml`; vector f
 `contextual` and `embed` run a Transformer through torch and use the GPU when there is one:
 `device = "auto"` picks CUDA if torch sees a GPU and the CPU otherwise (`"cuda"` or `"cpu"` force
 one), and `fp16` halves the model on CUDA. The device used is logged. The default PyPI torch wheel
-on Windows is CPU-only, so on a GPU machine install a CUDA build first
-(`pip install torch --index-url https://download.pytorch.org/whl/cu<version>`). word2vec, the
+on Windows is CPU-only, so when `nvidia-smi` works, `init.bat` / `init.sh` install a CUDA build
+from `https://download.pytorch.org/whl/cu130` before the other requirements (and replace a CPU
+build already in `.venv`). `TORCH_CUDA` picks another build (e.g. `cu128`; the GPU driver must
+support it) and `TORCH_CUDA=cpu` keeps the PyPI one. word2vec, the
 probe and K-means run on the CPU.
 
 ### Occurrences (`vectors/occurrences.py`)

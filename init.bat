@@ -38,6 +38,17 @@ if not exist "%VENV_PY%" (
 
 "%VENV_PY%" -m pip install --upgrade pip
 if errorlevel 1 exit /b 1
+
+rem PyPI only has CPU torch for Windows. With an NVIDIA GPU, install the CUDA build first;
+rem TORCH_CUDA overrides the build (e.g. cu128) and TORCH_CUDA=cpu keeps the PyPI one.
+set "TORCH_INDEX="
+if not defined TORCH_CUDA nvidia-smi >nul 2>&1 && set "TORCH_CUDA=cu130"
+if defined TORCH_CUDA if /i not "%TORCH_CUDA%"=="cpu" set "TORCH_INDEX=https://download.pytorch.org/whl/%TORCH_CUDA%"
+if defined TORCH_INDEX "%VENV_PY%" -c "import sys, torch; sys.exit(torch.version.cuda is None)" >nul 2>&1 && set "TORCH_INDEX="
+if defined TORCH_INDEX echo Installing CUDA torch from %TORCH_INDEX%
+if defined TORCH_INDEX "%VENV_PY%" -m pip uninstall -y torch
+if defined TORCH_INDEX "%VENV_PY%" -m pip install torch --index-url %TORCH_INDEX% || exit /b 1
+
 "%VENV_PY%" -m pip install -r requirements.txt
 if errorlevel 1 exit /b 1
 
