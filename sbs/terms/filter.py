@@ -23,9 +23,10 @@ def comparable(occ: dict[str, Counter], cfg: dict) -> dict[str, dict[str, int]]:
 
 
 def tfidf_scores(occ: dict[str, Counter]) -> dict[str, float]:
-    """Reported only, not used for ranking. Each domain is one document of term counts. A term's relative frequencies across domains are
-    normalised to sum to one, so its score max(share) * idf does not grow with its overall frequency;
-    a term spread evenly over many domains scores lowest."""
+    """Reported only, not used for ranking. Each domain is one document of term counts. A term's
+    relative frequencies across domains are normalised to sum to one, so its score
+    max(share) * idf does not grow with its overall frequency; a term spread evenly over many
+    domains scores lowest."""
     terms = sorted(occ)
     domains = sorted({d for counts in occ.values() for d in counts})
     counts = np.array([[occ[t].get(d, 0) for t in terms] for d in domains], dtype=float)
@@ -48,10 +49,14 @@ def candidates(docs: Docs, terms: list[str], cfg: dict) -> list[dict]:
     out = []
     for term, counts in compared.items():
         halves = {d: tuple(contexts.top_k(h, k, idf) for h in ctx[term][d]) for d in counts}
-        div, within, between = contexts.divergence(halves)
+        stable = {d: h for d, h in halves.items() if contexts.jaccard(*h) >= cfg["min_within"]}
+        if len(stable) < cfg["min_domains"]:
+            continue
+        div, within, between = contexts.divergence(stable)
         if div >= cfg["min_divergence"]:
-            out.append({"term": term, "domain_counts": dict(sorted(counts.items())), "within_jaccard": within,
-                        "between_jaccard": between, "divergence": div, "tfidf": scores[term]})
+            out.append({"term": term, "domain_counts": {d: counts[d] for d in sorted(stable)},
+                        "within_jaccard": within, "between_jaccard": between, "divergence": div,
+                        "tfidf": scores[term]})
     out.sort(key=lambda e: (-e["divergence"], e["term"]))
     for rank, e in enumerate(out, 1):
         e["rank"] = rank

@@ -56,6 +56,7 @@ min_domain_count = 30
 min_domains = 2
 window = 5
 context_top_k = 50
+min_within = 0.2
 min_divergence = 0.3
 
 [paths]

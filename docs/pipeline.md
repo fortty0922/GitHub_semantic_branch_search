@@ -278,15 +278,18 @@ learning pipeline*).
    corpus. Ranking by raw count filled the sets of frequent terms with words common everywhere
    (*data*, *use*, *run*), so their sets overlapped in every domain and *pipeline* or *container*
    never looked divergent.
-3. **Divergence**: within(d) is the Jaccard of domain d's two halves, between(a, b) the mean
-   Jaccard of the four cross-domain half pairs, so both compare sets built from the same number of
-   occurrences. A domain pair's similarity is between(a, b) / sqrt(within(a) · within(b)), capped at
-   one; divergence is one minus its mean over the domain pairs whose within values are both
-   positive (zero when there is none). Words whose contexts are scattered even inside one domain
-   (*tied*, *furthermore*) have between ≈ within and score near zero; an absolute Jaccard
-   threshold took exactly these as divergent. A term with divergence of at least `min_divergence`
-   is kept, and kept terms are ranked by divergence, highest first.
-4. **TF-IDF** (reported, not used for ranking): each domain is treated as one document of term
+3. **Stable domains**: within(d) is the Jaccard of domain d's two halves. A domain with within
+   below `min_within` is dropped from the term's comparison, since its context sets are noise even
+   inside the domain, and a term left with fewer than `min_domains` domains is not a candidate.
+   Without this, dividing by a near-zero within made scattered general words (*furthermore*)
+   look more divergent than *pipeline*.
+4. **Divergence**: between(a, b) is the mean Jaccard of the four cross-domain half pairs, so it
+   compares sets built from the same number of occurrences as within. A domain pair's similarity
+   is between(a, b) / sqrt(within(a) · within(b)), capped at one, and divergence is one minus its
+   mean over the stable domain pairs. Normalising by within keeps a domain with many more
+   occurrences from lowering the similarity by itself. A term with divergence of at least
+   `min_divergence` is kept, and kept terms are ranked by divergence, highest first.
+5. **TF-IDF** (reported, not used for ranking): each domain is treated as one document of term
    counts. A term's relative frequencies (count / all term occurrences in the domain) are
    normalised to sum to one across domains, and its score is the largest share times its
    smoothed idf ln((1 + domains) / (1 + domains containing it)) + 1; a low score means the term is
@@ -295,7 +298,7 @@ learning pipeline*).
    domain and differently in others is what is looked for.
 
 Output: `term_candidates(term, domain_counts, within_jaccard, between_jaccard, divergence, tfidf,
-rank)`, `domain_counts` being the compared domains as JSON and `within_jaccard` / `between_jaccard`
+rank)`, `domain_counts` being the compared (stable) domains as JSON and `within_jaccard` / `between_jaccard`
 the means over domains and domain pairs.
 
 All thresholds are config values computed on training data only; nothing here reads the test set.

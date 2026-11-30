@@ -6,7 +6,8 @@ from sbs.terms import extract
 from sbs.terms import filter as term_filter
 from sbs.terms import steps
 
-CFG = {"min_domain_count": 3, "min_domains": 2, "window": 2, "context_top_k": 5, "min_divergence": 0.5}
+CFG = {"min_domain_count": 3, "min_domains": 2, "window": 2, "context_top_k": 5, "min_within": 0.5,
+       "min_divergence": 0.5}
 ML = ["train", "model", "data", "features", "gradient"]
 OPS = ["deploy", "build", "jobs", "runner", "release"]
 
@@ -18,6 +19,7 @@ def docs():
                            [f"m{i}", "tied", f"n{i}"]]))
         out.append(("ops", [[OPS[i % 5], "pipeline", OPS[(i + 1) % 5]], ["pip", "install", "package"],
                             [f"o{i}", "tied", f"p{i}"]]))
+        out.append(("cg", [[f"c{i}", "pipeline", f"d{i}"]]))
     out.append(("ml", [["rare", "kernel"]] * 2))
     out.append(("ops", [["rare", "kernel"]] * 5))
     return out
@@ -32,6 +34,13 @@ def test_divergent_contexts_kept_shared_contexts_dropped():
     found = term_filter.candidates(docs, ["pipeline", "install", "kernel", "tied"], CFG)
     assert [e["term"] for e in found] == ["pipeline"]
     assert found[0]["rank"] == 1 and found[0]["divergence"] == 1.0 and found[0]["within_jaccard"] == 1.0
+    assert found[0]["domain_counts"] == {"ml": 10, "ops": 10}
+
+
+def test_term_with_one_stable_domain_is_dropped():
+    cfg = CFG | {"min_within": 1.0}
+    one_stable = lambda: [d for d in docs() if d[0] != "ops"]
+    assert term_filter.candidates(one_stable, ["pipeline"], cfg) == []
 
 
 def test_tfidf_low_for_spread_terms():
