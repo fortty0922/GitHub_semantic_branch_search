@@ -15,7 +15,8 @@ from sbs.vectors.occurrences import Occurrence
 
 log = logging.getLogger("sbs")
 
-COLUMNS = ("term", "representation", "macro_f1", "n_occurrences", "n_domains")
+COLUMNS = ("term", "representation", "macro_f1", "n_occurrences", "n_domains", "control_f1", "gain")
+CONTROL_COLUMNS = ("domains", "term", "representation", "macro_f1", "n_occurrences")
 
 
 def context_mean(wv, o: Occurrence, window: int) -> np.ndarray:
@@ -56,28 +57,69 @@ def macro_f1(X: np.ndarray, y: list[str], groups: list[int], cfg: dict) -> float
     return float(f1_score(y, pred, average="macro"))
 
 
-def probe(occs: list[Occurrence], features: dict[str, dict[int, np.ndarray]], cfg: dict) -> list[tuple]:
-    """Per term and representation, macro-F1 over the occurrences every representation covers."""
-    by_term = defaultdict(list)
+def score(items: list[Occurrence], features: dict[str, dict[int, np.ndarray]],
+          cfg: dict) -> tuple[tuple[str, ...], int, dict[str, float]] | None:
+    """(domains, occurrences, macro-F1 per representation) of one term, over the occurrences every
+    representation covers; None when fewer than two domains are left."""
+    reps = {name: f for name, f in features.items() if any(o.occ_id in f for o in items)}
+    common = eligible([o for o in items if all(o.occ_id in f for f in reps.values())], cfg["cv_folds"])
+    if not reps or not common:
+        return None
+    y = [o.domain for o in common]
+    groups = [o.repo_id for o in common]
+    f1 = {name: macro_f1(np.vstack([f[o.occ_id] for o in common]), y, groups, cfg)
+          for name, f in sorted(reps.items())}
+    return tuple(sorted(set(y))), len(common), f1
+
+
+def by_term(occs: list[Occurrence]) -> dict[str, list[Occurrence]]:
+    out = defaultdict(list)
     for o in occs:
-        by_term[o.term].append(o)
-    rows, skipped = [], []
-    for term, items in sorted(by_term.items()):
-        reps = {name: f for name, f in features.items() if any(o.occ_id in f for o in items)}
-        common = [o for o in items if all(o.occ_id in f for f in reps.values())]
-        common = eligible(common, cfg["cv_folds"])
-        if not reps or not common:
+        out[o.term].append(o)
+    return dict(sorted(out.items()))
+
+
+def control_baseline(controls: dict[str, list[Occurrence]], domains: tuple[str, ...],
+                     features: dict[str, dict[int, np.ndarray]], cfg: dict) -> list[tuple]:
+    """Scores of the control terms on exactly these domains: (term, representation, macro-F1,
+    occurrences). A control that misses one of the domains is left out."""
+    rows = []
+    for term, items in controls.items():
+        result = score([o for o in items if o.domain in domains], features, cfg)
+        if result is not None and result[0] == domains:
+            rows.extend((term, name, f1, result[1]) for name, f1 in result[2].items())
+    return rows
+
+
+def probe(occs: list[Occurrence], features: dict[str, dict[int, np.ndarray]],
+          cfg: dict) -> tuple[list[tuple], list[tuple]]:
+    """Candidate rows (term, representation, macro-F1, occurrences, domains, control F1, gain) and
+    control rows (domains, term, representation, macro-F1, occurrences). The control F1 is the mean
+    score of the control terms on the candidate's domains, so the gain is what the candidate's
+    senses add beyond domain vocabulary and writing style."""
+    controls = by_term([o for o in occs if o.control])
+    baselines: dict[tuple[str, ...], dict[str, float]] = {}
+    rows, control_rows, skipped = [], [], []
+    for term, items in by_term([o for o in occs if not o.control]).items():
+        result = score(items, features, cfg)
+        if result is None:
             skipped.append(term)
             continue
-        y = [o.domain for o in common]
-        groups = [o.repo_id for o in common]
-        for name, f in sorted(reps.items()):
-            X = np.vstack([f[o.occ_id] for o in common])
-            rows.append((term, name, macro_f1(X, y, groups, cfg), len(common), len(set(y))))
+        domains, n, f1 = result
+        if domains not in baselines:
+            found = control_baseline(controls, domains, features, cfg)
+            control_rows.extend((",".join(domains), *r) for r in found)
+            means = defaultdict(list)
+            for _, name, value, _ in found:
+                means[name].append(value)
+            baselines[domains] = {name: sum(v) / len(v) for name, v in means.items()}
+        for name, value in f1.items():
+            base = baselines[domains].get(name)
+            rows.append((term, name, value, n, len(domains), base, None if base is None else value - base))
     if skipped:
         log.info("vectors probe: %d terms skipped (fewer than two domains with %d repositories)",
                  len(skipped), cfg["cv_folds"])
-    return rows
+    return rows, control_rows
 
 
 def load_features(settings: dict, occs: list[Occurrence], window: int) -> dict[str, dict[int, np.ndarray]]:
@@ -99,12 +141,18 @@ def load_features(settings: dict, occs: list[Occurrence], window: int) -> dict[s
 def run(store: Store, settings: dict) -> int:
     cfg = settings["experiment"]["vectors"]["probe"]
     occs = occurrences.load(store)
-    rows = probe(occs, load_features(settings, occs, cfg["window"]), cfg)
-    store.reset("probe_scores")
+    rows, control_rows = probe(occs, load_features(settings, occs, cfg["window"]), cfg)
+    for table in ("probe_scores", "control_scores"):
+        store.reset(table)
     count = store.replace_all("probe_scores", COLUMNS, rows)
-    means = defaultdict(list)
-    for _, name, f1, _, _ in rows:
-        means[name].append(f1)
-    log.info("vectors probe: %d scores, mean macro-F1 %s", count,
-             {name: round(sum(v) / len(v), 3) for name, v in sorted(means.items())})
+    store.replace_all("control_scores", CONTROL_COLUMNS, control_rows)
+    log.info("vectors probe: %d scores; mean macro-F1 %s; mean gain over controls %s", count,
+             means(rows, 2), means([r for r in rows if r[6] is not None], 6))
     return count
+
+
+def means(rows: list[tuple], column: int) -> dict[str, float]:
+    values = defaultdict(list)
+    for r in rows:
+        values[r[1]].append(r[column])
+    return {name: round(sum(v) / len(v), 3) for name, v in sorted(values.items())}

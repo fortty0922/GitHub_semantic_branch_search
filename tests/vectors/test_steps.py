@@ -15,7 +15,7 @@ def test_all_steps_write_every_table(store, tmp_path):
             continue
         steps.run_step(step, store, settings, encoder=domain_encoder, embedder=text_embedder)
     count = lambda t: store.db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
-    assert count("term_occurrences") == 18
+    assert count("term_occurrences") == 18 + 2
     reps = {r[0] for r in store.db.execute("SELECT representation FROM probe_scores")}
     assert "contextual" in reps and (not HAVE_GENSIM or {"word2vec", "word2vec_term"} <= reps)
     f1 = store.db.execute("SELECT macro_f1 FROM probe_scores WHERE representation = 'contextual'").fetchone()[0]

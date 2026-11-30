@@ -1,0 +1,4 @@
+# Monosemous control terms: words with the same meaning in every domain. The sense probe scores
+# them on each candidate's domains, and a candidate's gain is its score minus theirs.
+terms = ["install", "using", "version", "file", "example", "license", "documentation", "support",
+         "contribute", "project", "question", "update"]

@@ -41,7 +41,8 @@ Reported: MRR for both, and the number of steps until the target enters the top 
   above it.
 - **Monosemous terms**: terms with the same meaning in every domain (`config/control_terms.toml`,
   e.g. *install*) go through the same sense probe. Polysemous terms should score clearly higher,
-  ruling out per-domain writing style as the cause.
+  ruling out per-domain writing style as the cause. The vectors stage already reports this per
+  candidate as `probe_scores.gain` (see [Sense probe](pipeline.md#sense-probe-vectorssense_probepy)).
 
 ## Label audit (`evaluation/audit.py`)
 

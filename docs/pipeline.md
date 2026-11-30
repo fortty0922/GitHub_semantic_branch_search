@@ -352,7 +352,10 @@ each candidate's compared domains (`term_candidates.domain_counts`). Each (term,
 most `max_per_domain` occurrences, drawn uniformly (reservoir sampling with `seed`). They are
 stored in `term_occurrences(occ_id, term, domain, repo_id, sentence, start, end)` (the tokenized
 sentence and the term's token span), and every later step reads this table, so word2vec and the
-Transformer are compared on the same occurrences.
+Transformer are compared on the same occurrences. The control terms of `config/control_terms.toml`
+(words with one meaning everywhere, e.g. *install*) are sampled the same way in every domain any
+candidate is compared in and flagged `control = 1`; a control that is also a candidate is not used
+as a control.
 
 ### Representations
 
@@ -361,7 +364,8 @@ Transformer are compared on the same occurrences.
   by `_`). One vector per term, the static baseline. Saved as `word2vec.kv`.
 - **Transformer** (`vectors/contextual.py`, `vectors/pooling.py`): a pretrained encoder
   (`[vectors.contextual] model`) reads each occurrence's sentence as pre-split words; the vector is
-  the mean of the last hidden states over the term's subword tokens. Occurrences whose term falls
+  the mean over the term's subword tokens of the hidden states averaged over `layers` (indices into
+  the encoder's hidden states, 0 being the embeddings and -1 the last layer). Occurrences whose term falls
   beyond `max_length` subwords are dropped (logged). Saved as `occurrences.npz`.
 - **Repository embeddings** (`vectors/embeddings.py`): a sentence-embedding model encodes the
   description, topics and the first `max_chars` characters of the cleaned README of every `kept`
@@ -382,9 +386,17 @@ Folds are `cv_folds`-fold stratified and grouped by repository, so occurrences f
 never on both sides; otherwise a probe could recognise the repository instead of the sense. All
 representations of a term use the same occurrences (those every available representation covers).
 Domains with fewer than `cv_folds` repositories are left out, and a term with fewer than two
-domains left is skipped. Output: `probe_scores(term, representation, macro_f1, n_occurrences,
-n_domains)`; the log reports the mean per representation. Higher scores for contextual vectors
-indicate they separate senses better.
+domains left is skipped.
+
+A probe can predict the domain from domain vocabulary and writing style alone: on the first real
+run, control terms such as *install* scored well above chance with both vector types, word2vec
+more so. So each candidate is compared with the control terms on its own domains: every control
+that occurs in all of them is probed on exactly those domains (once per domain set), and
+`control_f1` is their mean. The candidate's `gain` is `macro_f1 - control_f1`, what its senses add
+beyond the domain signal. Output: `probe_scores(term, representation, macro_f1, n_occurrences,
+n_domains, control_f1, gain)` and `control_scores(domains, term, representation, macro_f1,
+n_occurrences)`; the log reports the mean score and the mean gain per representation. A higher
+gain for contextual vectors indicates they separate senses better.
 
 ### Clustering (`vectors/clustering.py`)
 

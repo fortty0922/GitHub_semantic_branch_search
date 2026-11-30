@@ -42,7 +42,7 @@ def cluster_terms(occs: list[occurrences.Occurrence], ids: np.ndarray, X: np.nda
     row = {i: n for n, i in enumerate(ids.tolist())}
     by_term = defaultdict(list)
     for o in occs:
-        if o.occ_id in row:
+        if o.occ_id in row and not o.control:
             by_term[o.term].append(o)
     out = []
     for term, items in sorted(by_term.items()):

@@ -128,7 +128,7 @@ Rules for the layout:
 | crawler (domain mode) | `domains.toml`, `topic_map.toml`, `experiment.toml` | `repos`, `repo_domains` |
 | `corpus` | `repos`, `experiment.toml`, `topic_map.toml`, `awesome_lists.toml` | `docs_clean`, `tokens`, `dedup`, `awesome_lists`, `labels`, test-set id file |
 | `terms` | `tokens`, `docs_clean`, `labels` (train only), test-set id file | `terms` (extracted terms), `term_candidates` (counts per domain, context divergence, TF-IDF, rank) |
-| `vectors` | `tokens`, `terms`, `term_candidates`, `labels` (train only), `repos`, `docs_clean`, test-set id file | `term_occurrences`, `word2vec.kv`, `occurrences.npz`, `repo_embeddings.npz`, `probe_scores`, `repo_cluster`, `cluster_choice`, `term_clusters` |
+| `vectors` | `tokens`, `terms`, `term_candidates`, `labels` (train only), `repos`, `docs_clean`, test-set id file, `control_terms.toml` | `term_occurrences`, `word2vec.kv`, `occurrences.npz`, `repo_embeddings.npz`, `probe_scores`, `control_scores`, `repo_cluster`, `cluster_choice`, `term_clusters` |
 | `retrieval` | `docs_clean`, embeddings, `repo_cluster` | BM25 index, group-name cache |
 | `web` | `retrieval` | — |
 | `evaluation` | everything above, test set only | metric tables, audit / error CSVs |

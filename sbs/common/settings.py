@@ -1,7 +1,7 @@
 import tomllib
 from pathlib import Path
 
-FILES = ("experiment", "domains", "topic_map", "awesome_lists")
+FILES = ("experiment", "domains", "topic_map", "awesome_lists", "control_terms")
 CHECKED = ("experiment",)
 DEFAULT_DIR = Path(__file__).resolve().parents[2] / "config"
 

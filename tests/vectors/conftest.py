@@ -23,6 +23,8 @@ def corpus(n=6):
     for i in range(n):
         out.append((i, "ml", [[ML[i % 5], "pipeline", ML[(i + 1) % 5]], ["machine", "learning", "pipeline"]]))
         out.append((100 + i, "ops", [[OPS[i % 5], "pipeline", OPS[(i + 1) % 5]]]))
+    out[0][2].append(["please", "install", "it"])
+    out[1][2].append(["install", "it", "now"])
     out.append((99, "ml", [["secret", "pipeline", "test"]]))
     return out
 
@@ -50,7 +52,8 @@ def build(store, tmp_path, n=6):
     path = tmp_path / "test_set.json"
     split.freeze(path, [99], seed=0)
     return {"experiment": {"paths": {"test_set": str(path), "vectors_dir": str(tmp_path / "vectors")},
-                           "vectors": VECTORS}}
+                           "vectors": VECTORS},
+            "control_terms": {"terms": ["install"]}}
 
 
 def domain_encoder(batch):

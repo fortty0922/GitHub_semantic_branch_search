@@ -76,7 +76,8 @@ CREATE TABLE IF NOT EXISTS term_occurrences (
     repo_id INTEGER NOT NULL,
     sentence TEXT NOT NULL,
     start INTEGER NOT NULL,
-    end INTEGER NOT NULL
+    end INTEGER NOT NULL,
+    control INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS probe_scores (
     term TEXT NOT NULL,
@@ -84,7 +85,17 @@ CREATE TABLE IF NOT EXISTS probe_scores (
     macro_f1 REAL NOT NULL,
     n_occurrences INTEGER NOT NULL,
     n_domains INTEGER NOT NULL,
+    control_f1 REAL,
+    gain REAL,
     PRIMARY KEY (term, representation)
+);
+CREATE TABLE IF NOT EXISTS control_scores (
+    domains TEXT NOT NULL,
+    term TEXT NOT NULL,
+    representation TEXT NOT NULL,
+    macro_f1 REAL NOT NULL,
+    n_occurrences INTEGER NOT NULL,
+    PRIMARY KEY (domains, term, representation)
 );
 CREATE TABLE IF NOT EXISTS repo_cluster (
     repo_id INTEGER PRIMARY KEY,

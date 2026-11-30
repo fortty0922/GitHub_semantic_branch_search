@@ -15,8 +15,9 @@ def test_vectors_drop_occurrences_cut_off():
 def test_run_saves_vectors_aligned_with_occurrences(store, tmp_path):
     settings = build(store, tmp_path)
     occurrences.run(store, settings)
-    assert contextual.run(store, settings, domain_encoder) == 18
+    assert contextual.run(store, settings, domain_encoder) == 18 + 2
     ids, matrix = arrays.load(tmp_path / "vectors" / arrays.OCCURRENCES)
-    domains = {o.occ_id: o.domain for o in occurrences.load(store)}
-    assert sorted(ids.tolist()) == sorted(domains)
-    assert all((v[0] > 0) == (domains[i] == "ml") for i, v in zip(ids.tolist(), matrix))
+    loaded = occurrences.load(store)
+    assert sorted(ids.tolist()) == [o.occ_id for o in loaded]
+    domains = {o.occ_id: o.domain for o in loaded if not o.control}
+    assert all((v[0] > 0) == (domains[i] == "ml") for i, v in zip(ids.tolist(), matrix) if i in domains)

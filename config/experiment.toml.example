@@ -80,6 +80,7 @@ seed = 20261126
 
 [vectors.contextual]
 model = "bert-base-uncased"
+layers = [-1]
 max_length = 256
 batch_size = 64
 device = "auto"

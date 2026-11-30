@@ -9,7 +9,7 @@ from sbs.vectors.occurrences import Occurrence
 
 log = logging.getLogger("sbs")
 
-# A batch of word lists -> per sentence, its last hidden states and the word id of each subword.
+# A batch of word lists -> per sentence, its hidden states and the word id of each subword.
 Encoder = Callable[[list[list[str]]], list[tuple[np.ndarray, list[int | None]]]]
 
 
@@ -23,19 +23,22 @@ def hf_encoder(cfg: dict) -> Encoder:
     if cfg["fp16"] and dev.startswith("cuda"):
         model = model.half()
 
+    layers = cfg["layers"]
+
     def encode(batch: list[list[str]]):
         enc = tokenizer(batch, is_split_into_words=True, truncation=True, max_length=cfg["max_length"],
                         padding=True, return_tensors="pt")
         with torch.inference_mode():
-            hidden = model(**{k: v.to(dev) for k, v in enc.items()}).last_hidden_state
-        hidden = hidden.float().cpu().numpy()
+            states = model(**{k: v.to(dev) for k, v in enc.items()}, output_hidden_states=True).hidden_states
+            hidden = torch.stack([states[i].float() for i in layers]).mean(dim=0)
+        hidden = hidden.cpu().numpy()
         return [(hidden[i], enc.word_ids(i)) for i in range(len(batch))]
 
     return encode
 
 
 def vectors(occs: list[Occurrence], encode: Encoder, batch_size: int) -> tuple[list[int], np.ndarray]:
-    """One vector per occurrence: the mean last hidden state over the term's subwords. Occurrences
+    """One vector per occurrence: the mean hidden state over the term's subwords. Occurrences
     whose term lies beyond the encoder's maximum length are dropped."""
     ids, rows = [], []
     for i in range(0, len(occs), batch_size):
