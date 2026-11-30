@@ -5,17 +5,21 @@ cd /d "%~dp0"
 if defined PYTHON (
     set "PY=%PYTHON%"
 ) else (
-    py -3 -c "" >nul 2>&1 && (set "PY=py -3") || (
+    for %%V in (3.13 3.12 3.11) do (
+        if not defined PY py -%%V -c "" >nul 2>&1 && set "PY=py -%%V"
+    )
+    if not defined PY (
         python -c "" >nul 2>&1 && (set "PY=python") || (
-            echo init: Python not found; install Python 3.11+ or set PYTHON 1>&2
+            echo init: Python not found; install Python 3.11-3.13 or set PYTHON 1>&2
             exit /b 1
         )
     )
 )
 
-%PY% -c "import sys; sys.exit(sys.version_info < (3, 11))"
+%PY% -c "import sys; sys.exit(not (3, 11) <= sys.version_info[:2] <= (3, 13))"
 if errorlevel 1 (
-    echo init: Python 3.11+ required 1>&2
+    echo init: Python 3.11-3.13 required; gensim has no wheel for newer versions 1>&2
+    echo init: install one with: pymanager install 3.13 1>&2
     %PY% -V
     exit /b 1
 )

@@ -1,3 +1,4 @@
+import json
 import sqlite3
 from collections.abc import Iterable, Iterator
 
@@ -68,6 +69,37 @@ CREATE TABLE IF NOT EXISTS term_candidates (
     tfidf REAL NOT NULL,
     rank INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS term_occurrences (
+    occ_id INTEGER PRIMARY KEY,
+    term TEXT NOT NULL,
+    domain TEXT NOT NULL,
+    repo_id INTEGER NOT NULL,
+    sentence TEXT NOT NULL,
+    start INTEGER NOT NULL,
+    end INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS probe_scores (
+    term TEXT NOT NULL,
+    representation TEXT NOT NULL,
+    macro_f1 REAL NOT NULL,
+    n_occurrences INTEGER NOT NULL,
+    n_domains INTEGER NOT NULL,
+    PRIMARY KEY (term, representation)
+);
+CREATE TABLE IF NOT EXISTS repo_cluster (
+    repo_id INTEGER PRIMARY KEY,
+    cluster INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cluster_choice (
+    k INTEGER PRIMARY KEY,
+    silhouette REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS term_clusters (
+    term TEXT PRIMARY KEY,
+    k INTEGER NOT NULL,
+    silhouette REAL NOT NULL,
+    ari REAL NOT NULL
+);
 """
 
 BATCH = 1000
@@ -128,6 +160,11 @@ class Store:
 
     def terms(self) -> list[str]:
         return [r[0] for r in self.db.execute("SELECT term FROM terms ORDER BY term")]
+
+    def candidates(self, limit: int) -> list[tuple[str, list[str]]]:
+        """The top `limit` polysemy candidates by rank, each with its compared domains."""
+        rows = self.db.execute("SELECT term, domain_counts FROM term_candidates ORDER BY rank LIMIT ?", (limit,))
+        return [(term, sorted(json.loads(counts))) for term, counts in rows]
 
     def labelled(self, sources: tuple[str, ...] | None = None) -> dict[int, str]:
         sql = ("SELECT l.repo_id, l.domain FROM labels l JOIN dedup d ON d.repo_id = l.repo_id "

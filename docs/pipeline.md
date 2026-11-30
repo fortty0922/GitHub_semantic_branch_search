@@ -326,30 +326,74 @@ All thresholds are config values computed on training data only; nothing here re
 
 ## 3. Vectors and clustering
 
+### Running
+
+```
+python -m sbs [--db crawler.db] [--config config] vectors <step>
+```
+
+Steps: `occurrences`, `word2vec`, `contextual`, `embed`, `probe`, `cluster`, and `all` (in that
+order). Parameters are under `[vectors.*]` in `config/experiment.toml`; vector files go to
+`paths.vectors_dir`. Every step rebuilds its output. `terms all` must have run first.
+
+`contextual` and `embed` run a Transformer through torch and use the GPU when there is one:
+`device = "auto"` picks CUDA if torch sees a GPU and the CPU otherwise (`"cuda"` or `"cpu"` force
+one), and `fp16` halves the model on CUDA. The device used is logged. The default PyPI torch wheel
+on Windows is CPU-only, so on a GPU machine install a CUDA build first
+(`pip install torch --index-url https://download.pytorch.org/whl/cu<version>`). word2vec, the
+probe and K-means run on the CPU.
+
+### Occurrences (`vectors/occurrences.py`)
+
+The top `max_terms` polysemy candidates by rank are looked up in the training repositories, only in
+each candidate's compared domains (`term_candidates.domain_counts`). Each (term, domain) keeps at
+most `max_per_domain` occurrences, drawn uniformly (reservoir sampling with `seed`). They are
+stored in `term_occurrences(occ_id, term, domain, repo_id, sentence, start, end)` (the tokenized
+sentence and the term's token span), and every later step reads this table, so word2vec and the
+Transformer are compared on the same occurrences.
+
 ### Representations
 
-- **word2vec** (`vectors/word2vec.py`): skip-gram trained on the training corpus, with extracted
-  terms merged into single tokens. One vector per term — the static baseline.
-- **Transformer** (`vectors/contextual.py`): a pretrained encoder; for each occurrence, the mean
-  of the last hidden states over the term's subword tokens. One vector per occurrence. The same
-  module produces repository embeddings with a sentence-embedding model for retrieval.
+- **word2vec** (`vectors/word2vec.py`): skip-gram (gensim) trained on the training sentences,
+  with every extracted multi-word term merged into one token (longest match first, words joined
+  by `_`). One vector per term, the static baseline. Saved as `word2vec.kv`.
+- **Transformer** (`vectors/contextual.py`, `vectors/pooling.py`): a pretrained encoder
+  (`[vectors.contextual] model`) reads each occurrence's sentence as pre-split words; the vector is
+  the mean of the last hidden states over the term's subword tokens. Occurrences whose term falls
+  beyond `max_length` subwords are dropped (logged). Saved as `occurrences.npz`.
+- **Repository embeddings** (`vectors/embeddings.py`): a sentence-embedding model encodes the
+  description, topics and the first `max_chars` characters of the cleaned README of every `kept`
+  repository, test repositories included: the model is pretrained and nothing is fitted, and
+  retrieval searches the whole corpus. Vectors are L2-normalised. Saved as `repo_embeddings.npz`.
 
 ### Sense probe (`vectors/sense_probe.py`)
 
-For each polysemy candidate, a classifier predicts the domain of each occurrence from:
+For each polysemy candidate, a logistic regression (standardised features, balanced class weights)
+predicts the domain of each occurrence from:
 
-- word2vec: the term vector concatenated with the mean of its context word vectors
-  (the term vector alone is constant per term and is reported for reference);
-- Transformer: the occurrence vector.
+- `word2vec`: the term vector concatenated with the mean of the vectors of the non-stop-word
+  tokens within `window` of the occurrence;
+- `word2vec_term`: the term vector alone, constant per term (reported for reference);
+- `contextual`: the occurrence vector.
 
-Cross-validated macro-F1 per term and averaged. Higher scores for contextual vectors indicate
-they separate senses better.
+Folds are `cv_folds`-fold stratified and grouped by repository, so occurrences from one README are
+never on both sides; otherwise a probe could recognise the repository instead of the sense. All
+representations of a term use the same occurrences (those every available representation covers).
+Domains with fewer than `cv_folds` repositories are left out, and a term with fewer than two
+domains left is skipped. Output: `probe_scores(term, representation, macro_f1, n_occurrences,
+n_domains)`; the log reports the mean per representation. Higher scores for contextual vectors
+indicate they separate senses better.
 
 ### Clustering (`vectors/clustering.py`)
 
-K-means on repository embeddings; k is chosen within a configured range by the best silhouette
-score. Run offline; the assignment `repo_cluster` is used for grouping search results. The same
-procedure is applied to the occurrence vectors of each polysemy candidate for analysis.
+K-means (`n_init` restarts, `seed`) on repository embeddings for every k from `k_min` to `k_max`;
+the k with the best silhouette score (on at most `silhouette_sample` points) is kept. k and the
+centroids come from training repositories only; every embedded repository is then assigned to its
+nearest centroid. Output: `repo_cluster(repo_id, cluster)`, used for grouping search results, and
+`cluster_choice(k, silhouette)` for every k tried. The same procedure with `term_k_min` to
+`term_k_max` is applied to the occurrence vectors of each polysemy candidate for analysis:
+`term_clusters(term, k, silhouette, ari)`, `ari` being the adjusted Rand index between the
+clusters and the occurrences' domains.
 
 ## 4. Retrieval
 

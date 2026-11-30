@@ -6,7 +6,7 @@ and recent repositories first, and resumes across runs without fetching a reposi
 
 ## Usage
 
-Setup needs Python 3.11+. `init.bat` (Windows) or `./init.sh` (Linux/macOS, Git Bash) creates
+Setup needs Python 3.11–3.13 (gensim has no wheel for 3.14 yet). `init.bat` (Windows) or `./init.sh` (Linux/macOS, Git Bash) creates
 `.venv`, installs `requirements.txt`, and copies `.env.example` to `.env` and each
 `config/*.toml.example` to `config/*.toml` when the target is missing; re-running it only updates
 the dependencies and never overwrites existing files. Only the `.example` files are tracked by

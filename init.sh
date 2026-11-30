@@ -5,16 +5,16 @@ cd "$(dirname "$0")"
 fail() { echo "init: $*" >&2; exit 1; }
 
 py=""
-for candidate in ${PYTHON:-python3 python}; do
+for candidate in ${PYTHON:-python3.13 python3.12 python3.11 python3 python}; do
     if "$candidate" -c "" >/dev/null 2>&1; then
         py="$candidate"
         break
     fi
 done
-[ -n "$py" ] || fail "Python not found; install Python 3.11+ or set PYTHON"
+[ -n "$py" ] || fail "Python not found; install Python 3.11-3.13 or set PYTHON"
 
-"$py" -c "import sys; sys.exit(sys.version_info < (3, 11))" \
-    || fail "Python 3.11+ required, found $("$py" -V 2>&1)"
+"$py" -c "import sys; sys.exit(not (3, 11) <= sys.version_info[:2] <= (3, 13))" \
+    || fail "Python 3.11-3.13 required (gensim has no wheel for newer versions), found $("$py" -V 2>&1)"
 
 if [ ! -d .venv ]; then
     echo "Creating .venv with $("$py" -V 2>&1)"

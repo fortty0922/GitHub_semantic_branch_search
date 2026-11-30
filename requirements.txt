@@ -8,3 +8,7 @@ datasketch>=1.6
 pandas>=2.2
 matplotlib>=3.9
 jupyterlab>=4.2
+gensim>=4.3
+torch>=2.4
+transformers>=4.44
+sentence-transformers>=3.0

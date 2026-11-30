@@ -9,7 +9,7 @@ This document describes the planned layout and data flow. Method details are in
 [pipeline.md](pipeline.md), the evaluation protocol in [evaluation.md](evaluation.md), and the
 existing crawler in [crawler.md](crawler.md).
 
-> Status: `crawler/`, `sbs/corpus/` and `sbs/terms/` are implemented; the later stages below are the target layout.
+> Status: `crawler/`, `sbs/corpus/`, `sbs/terms/` and `sbs/vectors/` are implemented; the later stages below are the target layout.
 
 ## Data flow
 
@@ -76,10 +76,16 @@ sbs/
     filter.py             polysemy candidates (per-domain min count, context divergence)
     steps.py              terms step dispatch
   vectors/
-    word2vec.py           static word vectors (baseline)
-    contextual.py         Transformer vectors per occurrence; repository embeddings
-    sense_probe.py        domain prediction from each vector type
+    occurrences.py        sampled occurrences of the polysemy candidates (shared by all vectors)
+    word2vec.py           static word vectors with merged terms (baseline)
+    pooling.py            mean of a term's subword hidden states
+    contextual.py         Transformer vectors per occurrence
+    embeddings.py         repository embeddings (sentence-embedding model)
+    device.py             GPU / CPU choice
+    arrays.py             vector files (.npz with ids)
+    sense_probe.py        domain prediction from each vector type, grouped CV
     clustering.py         K-means with silhouette-based choice of k
+    steps.py              vectors step dispatch
   retrieval/
     bm25.py               field-weighted BM25 (also the baseline)
     dense.py              embedding search
@@ -122,7 +128,7 @@ Rules for the layout:
 | crawler (domain mode) | `domains.toml`, `topic_map.toml`, `experiment.toml` | `repos`, `repo_domains` |
 | `corpus` | `repos`, `experiment.toml`, `topic_map.toml`, `awesome_lists.toml` | `docs_clean`, `tokens`, `dedup`, `awesome_lists`, `labels`, test-set id file |
 | `terms` | `tokens`, `docs_clean`, `labels` (train only), test-set id file | `terms` (extracted terms), `term_candidates` (counts per domain, context divergence, TF-IDF, rank) |
-| `vectors` | `tokens`, `terms`, `labels` (train only) | word2vec model, occurrence vectors, repository embeddings, `repo_cluster`, probe scores |
+| `vectors` | `tokens`, `terms`, `term_candidates`, `labels` (train only), `repos`, `docs_clean`, test-set id file | `term_occurrences`, `word2vec.kv`, `occurrences.npz`, `repo_embeddings.npz`, `probe_scores`, `repo_cluster`, `cluster_choice`, `term_clusters` |
 | `retrieval` | `docs_clean`, embeddings, `repo_cluster` | BM25 index, group-name cache |
 | `web` | `retrieval` | — |
 | `evaluation` | everything above, test set only | metric tables, audit / error CSVs |
@@ -156,5 +162,5 @@ the crawl, and its id file is committed with the date and a SHA-256 of its conte
 
 Planned dependencies: `numpy`, `scikit-learn`, `gensim`, `torch`, `transformers`,
 `sentence-transformers`, `datasketch`, `fastapi`, `uvicorn` (Ollama is called through the
-existing `httpx`). If `gensim` or `torch` has no wheel for the current Python version, the
-virtual environment moves to the newest supported one.
+existing `httpx`). `gensim` has no wheel for Python 3.14, so the virtual
+environment uses 3.11–3.13 (the init scripts prefer 3.13 and refuse newer versions).

@@ -5,6 +5,7 @@ from sbs.common.store import Store
 from sbs.corpus import split, tokens
 
 Docs = Callable[[], Iterator[tuple[str, list[list[str]]]]]
+Repos = Callable[[], Iterator[tuple[int, str, list[list[str]]]]]
 
 
 def train_set(store: Store, settings: dict) -> set[int]:
@@ -14,18 +15,24 @@ def train_set(store: Store, settings: dict) -> set[int]:
     return split.train_ids(store, path)
 
 
-def train_docs(store: Store, settings: dict) -> Docs:
-    """A re-iterable stream of (domain, sentences) over the training repositories."""
+def train_repos(store: Store, settings: dict) -> Repos:
+    """A re-iterable stream of (repo_id, domain, sentences) over the training repositories."""
     ids = train_set(store, settings)
     sql = ("SELECT t.repo_id, l.domain, t.text FROM tokens t JOIN labels l ON l.repo_id = t.repo_id "
            "ORDER BY t.repo_id")
 
-    def docs():
+    def repos():
         for repo_id, domain, text in store.iter_rows(sql):
             if repo_id in ids:
-                yield domain, tokens.deserialize(text)
+                yield repo_id, domain, tokens.deserialize(text)
 
-    return docs
+    return repos
+
+
+def train_docs(store: Store, settings: dict) -> Docs:
+    """A re-iterable stream of (domain, sentences) over the training repositories."""
+    repos = train_repos(store, settings)
+    return lambda: ((domain, sentences) for _, domain, sentences in repos())
 
 
 def train_texts(store: Store, settings: dict) -> Iterator[str]:

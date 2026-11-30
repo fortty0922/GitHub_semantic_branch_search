@@ -64,7 +64,52 @@ context_top_k = 50
 min_within = 0.2
 min_divergence = 0.3
 
+[vectors.occurrences]
+max_terms = 200
+max_per_domain = 500
+seed = 20261126
+
+[vectors.word2vec]
+vector_size = 200
+window = 5
+min_count = 5
+negative = 10
+epochs = 5
+workers = 4
+seed = 20261126
+
+[vectors.contextual]
+model = "bert-base-uncased"
+max_length = 256
+batch_size = 64
+device = "auto"
+fp16 = true
+
+[vectors.embeddings]
+model = "sentence-transformers/all-MiniLM-L6-v2"
+max_chars = 2000
+batch_size = 128
+device = "auto"
+fp16 = true
+
+[vectors.probe]
+window = 5
+cv_folds = 5
+C = 1.0
+max_iter = 1000
+seed = 20261126
+
+[vectors.clustering]
+k_min = 5
+k_max = 40
+n_init = 10
+silhouette_sample = 10000
+seed = 20261126
+term_k_min = 2
+term_k_max = 8
+
 [paths]
+vectors_dir = "data/vectors"
 test_set = "data/test_set.json"
 manual_labels = "data/manual/labels.csv"
 manual_exclude = "data/manual/exclude.csv"

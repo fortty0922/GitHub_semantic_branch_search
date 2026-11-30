@@ -4,7 +4,7 @@ A crawler that collects public GitHub repository metadata and README text into S
 the official GitHub REST and GraphQL APIs, staying within the published rate limits. The data
 is intended as a corpus for research on semantic search over repositories.
 
-Setup (Python 3.11+): run `init.bat` on Windows or `./init.sh` on Linux/macOS, then set
+Setup (Python 3.11–3.13; gensim has no wheel for 3.14 yet): run `init.bat` on Windows or `./init.sh` on Linux/macOS, then set
 `GITHUB_TOKEN` in `.env`. The scripts also create the local `config/*.toml` files from the tracked
 `config/*.toml.example` templates. See [docs/crawler.md](docs/crawler.md) for usage and design.
 
@@ -26,7 +26,7 @@ meaning, names each group, and suggests follow-up keywords. Design documents:
 | Crawler domain mode | `crawler/` | Done |
 | Data preparation | `sbs/corpus/` | Done |
 | Term processing | `sbs/terms/` | Done |
-| Vectors and clustering | `sbs/vectors/` | Planned |
+| Vectors and clustering | `sbs/vectors/` | Done |
 | Retrieval | `sbs/retrieval/` | Planned |
 | Demo | `sbs/web/` | Planned |
 | Evaluation | `sbs/evaluation/` | Planned |
